@@ -20,6 +20,14 @@ from ib2_msgs.msg import CtlCommandAction, CtlCommandGoal, CtlCommandResult, Ctl
 class UserTemplate:
 
     def __init__(self):
+
+        self.default_target = {
+            'checkpoint_id': 1,
+            'position': [0.0, 0.0, 0.0],
+            'quaternion': [0.0, 0.0, 0.0, 1.0],
+        }
+
+
         rospy.init_node('krpc_user')
 
         # Action client
@@ -81,49 +89,64 @@ class UserTemplate:
                 return int(checkpoint[key])
         return None
 
-    def __resolve_first_checkpoint_target(self):
-        default_target = {
-            'checkpoint_id': 1,
-            'position': [0.0, 0.0, 0.0],
-            'quaternion': [0.0, 0.0, 0.0, 1.0],
+    def __resolve_checkpoint_target(self, checkpoints):
+
+        if not checkpoints:
+            rospy.logwarn('No checkpoints found in payload')
+            return self.default_target
+
+        
+
+        return {
+            'checkpoint_id': self.__get_checkpoint_id(checkpoint),
+            'position': [float(position[0]), float(position[1]), float(position[2])],
+            'quaternion': [float(quaternion[0]), float(quaternion[1]), float(quaternion[2]), float(quaternion[3])],
         }
+
+    def __resolve_first_checkpoint_target(self):
+
         rospy.wait_for_service('/mission/get_checkpoints')
         res = self.__checkpoints()
         rospy.loginfo('get_checkpoints result: success=%s message=%s', res.success, res.message)
         if not res.success:
-            return default_target
+            return self.default_target, [self.default_target]
 
         try:
-            payload = json.loads(res.message)
-            checkpoints = payload.get('checkpoints', payload.get('Checkpoints', []))
-            checkpoints = [cp for cp in checkpoints if isinstance(cp, dict) and self.__get_checkpoint_id(cp) is not None]
-            if not checkpoints:
-                rospy.logwarn('No checkpoints found in payload')
-                return default_target
+            # this is the payload -> json.loads(res.message)
+            checkpoints = json.loads(res.message).get('checkpoints', payload.get('Checkpoints', []))
 
-            checkpoint = min(checkpoints, key=self.__get_checkpoint_id)
-            position = checkpoint.get('position', default_target['position'])
+            valid_checkpoints = []
+            for i, checkpoint in enumerate(checkpoints):
+                if (
+                    not isinstance(checkpoint, dict)
+                    or self.__get_checkpoint_id(cp) is None
+                    or not isinstance(checkpoint.get('position'), list)
+                    or not len(checkpoint['position']) >= 3
+                ):
+                    continue
+                
+                valid_checkpoints.append(checkpoint)
+                
 
-            if not (isinstance(position, list) and len(position) >= 3):
-                rospy.logwarn('Invalid checkpoint position format')
-                return default_target
-
-            quaternion = default_target['quaternion']
+            quaternion = self.default_target['quaternion']
             attitude = checkpoint.get('attitude')
             if isinstance(attitude, dict):
                 attitude_quaternion = attitude.get('quaternion')
                 if isinstance(attitude_quaternion, list) and len(attitude_quaternion) >= 4:
                     quaternion = attitude_quaternion
 
-            return {
-                'checkpoint_id': self.__get_checkpoint_id(checkpoint),
-                'position': [float(position[0]), float(position[1]), float(position[2])],
-                'quaternion': [float(quaternion[0]), float(quaternion[1]), float(quaternion[2]), float(quaternion[3])],
-            }
+             if not valid_checkpoints:
+                rospy.logwarn('No checkpoints with valid positions')
+                return self.default_target
+
+            checkpoint = __resolve_checkpoint_target(checkpoints)
+
+            return checkpoint, checkpoints
+            
         except Exception as e:
             rospy.logwarn('Failed to parse checkpoints payload: %s', e)
 
-        return default_target
+        return self.default_target, [self.default_target]
 
     def __move_to_checkpoint(self, checkpoint_target):
         position = checkpoint_target['position']
