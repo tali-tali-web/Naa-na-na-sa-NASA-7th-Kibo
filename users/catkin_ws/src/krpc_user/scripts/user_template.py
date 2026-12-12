@@ -110,7 +110,7 @@ class UserTemplate:
                 return int(checkpoint[key])
         return None
 
-    def __callback_navigation(self, data):
+    def __callback_navigation(self, data): #New function
         position = data.pose.pose.position
         orientation = data.pose.pose.orientation
 
@@ -128,7 +128,7 @@ class UserTemplate:
 
         self.navigation_ready.set()
 
-    def __chose_next_target(self, checkpoints):
+    def __chose_next_target(self, checkpoints): #New function
 
         if not checkpoints:
             rospy.logwarn('No checkpoints found in payload')
@@ -159,7 +159,7 @@ class UserTemplate:
             nearest := min(range(len(dist)), key=dist.__getitem__)
         )
 
-    def __resolve_all_targets(self):
+    def __resolve_all_targets(self): #New function replacing the old one where it just takes everything
 
         valid_checkpoints = []
         
