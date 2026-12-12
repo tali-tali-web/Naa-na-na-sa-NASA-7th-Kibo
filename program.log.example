@@ -1,0 +1,104 @@
+[rosout][INFO] 2026-11-01 06:43:54,726: start id: 0
+[rosout][INFO] 2026-11-01 06:43:59,748: mission_start result: success=True message=accepted
+[rosout][INFO] 2026-11-01 06:43:59,764: get_checkpoints result: 
+
+success=True message={
+	"checkpoint_count": 8, 
+	"checkpoints": [{"checkpoint_id": 1, "position": [1.3634669155700259, -0.517205192389036, 0.5896025096013887], 
+	"marker_pose": {"position": [1.451, -1.001, 0.6806], "quaternion": [-0.5, 0.5, 0.5, 0.5]}, 
+	"score_bands": [{"radius": 0.1, "level": 3}, {"radius": 0.2, "level": 2}, {"radius": 0.3, "level": 1}], 
+	"attitude": {"quaternion": [0.6586275944990299, -0.6030652200457061, -0.2208602633821891, 0.3921004669652867], "centering_bands": [{"angle": 10.0, "level": 3}, 
+	{"angle": 20.0, "level": 2}, 
+	{"angle": 30.0, "level": 1}], 
+	"roll_bands": [{"angle": 10.0, "level": 3}, 
+	{"angle": 20.0, "level": 2}, 
+	{"angle": 30.0, "level": 1}]}}, 
+	
+	{
+	"checkpoint_id":	 2, 
+	"position": [3.0023176064350205, -0.508446850260939, 0.636779998545833], 
+	"marker_pose": {
+		"position": [2.973, -1.001, 0.7176], 
+		"quaternion": [-0.5, 0.5, 0.5, 0.5]}, 
+	
+		"score_bands": [
+			{"radius": 0.1, "level": 3}, 
+			{"radius": 0.2, "level": 2}, 
+			{"radius": 0.3, "level": 1}
+		], 
+
+		"attitude": {
+			"quaternion": [-0.4683054368181228, 0.40397634016919537, -0.6050791047611241, 0.5013705330507234], 
+	
+			"centering_bands": [
+				{"angle": 10.0, "level": 3}, 
+				{"angle": 20.0, "level": 2}, 
+				{"angle": 30.0, "level": 1}
+			], 
+	
+			"roll_bands": [
+				{"angle": 10.0, "level": 3}, 
+				{"angle": 20.0, "level": 2}, 
+				{"angle": 30.0, "level": 1}
+			]
+		}
+	}, 
+	
+	{"checkpoint_id": 3, "position": [3.1965188467138455, -0.5195124388781953, 0.4547629200650268], "marker_pose": {"position": [3.313, -1.001, 0.5226], "quaternion": [-0.5, 0.5, 0.5, 0.5]}, 
+	"score_bands": [{"radius": 0.1, "level": 3}, {"radius": 0.2, "level": 2}, {"radius": 0.3, "level": 1}], 
+	"attitude": {"quaternion": [0.7786687873045631, -0.6192497110299908, 0.006974389085668942, 0.10077734350436013], 
+	"centering_bands": [{"angle": 10.0, "level": 3}, {"angle": 20.0, "level": 2}, {"angle": 30.0, "level": 1}], 
+	"roll_bands": [{"angle": 10.0, "level": 3}, {"angle": 20.0, "level": 2}, {"angle": 30.0, "level": 1}]}}, 
+	
+	{"checkpoint_id": 6, "position": [1.8840869897195205, -0.39368916537802623, 0.2788437137037051], "marker_pose": {"position": [1.895, -0.282, -0.2084], "quaternion": [0.0, 0.0, 0.7071068, 0.7071068]}, 
+	"score_bands": [{"radius": 0.1, "level": 3}, 
+	{"radius": 0.2, "level": 2}, {"radius": 0.3, "level": 1}], 
+	"attitude": {"quaternion": [0.42278467593702895, 0.6420619519808488, -0.2772064925972384, 0.5763385533462957], "centering_bands": [{"angle": 10.0, "level": 3}, 
+	{"angle": 20.0, "level": 2}, {"angle": 30.0, "level": 1}], 
+	"roll_bands": [{"angle": 10.0, "level": 3}, {"angle": 20.0, "level": 2}, {"angle": 30.0, "level": 1}]}}, 
+	
+	{"checkpoint_id": 7, "position": [1.5231907967041907, -0.51152881185165, 0.44375569862358005], 
+	"marker_pose": {"position": [1.451, -1.001, 0.3716], "quaternion": [-0.5, 0.5, 0.5, 0.5]}, 
+	"score_bands": [{"radius": 0.1, "level": 3}, {"radius": 0.2, "level": 2}, {"radius": 0.3, "level": 1}], 
+	"attitude": {"quaternion": [-0.3990405054287372, 0.3691473638512556, 0.6602431525323526, -0.5182430687650219], 
+	"centering_bands": [{"angle": 10.0, "level": 3}, {"angle": 20.0, "level": 2}, {"angle": 30.0, "level": 1}], 
+	"roll_bands": [{"angle": 10.0, "level": 3}, {"angle": 20.0, "level": 2}, {"angle": 30.0, "level": 1}]}}, 
+	
+	{"checkpoint_id": 8, "position": [4.757859255472067, 0.023806338258052895, 1.3918938408466377], 
+	"marker_pose": {"position": [4.779, 0.112, 1.8836], "quaternion": [0.0, 1.0, 0.0, 0.0]}, "score_bands": [{"radius": 0.1, "level": 3}, 
+	{"radius": 0.2, "level": 2}, {"radius": 0.3, "level": 1}], 
+	"attitude": {"quaternion": [-0.14758392654242383, -0.69171724506477, -0.01965981566730878, 0.7066538962987844], 
+	"centering_bands": [{"angle": 10.0, "level": 3}, {"angle": 20.0, "level": 2}, {"angle": 30.0, "level": 1}], 
+	"roll_bands": [{"angle": 10.0, "level": 3}, {"angle": 20.0, "level": 2}, {"angle": 30.0, "level": 1}]}}, 
+	
+	{"checkpoint_id": 11, "position": [6.716999087977521, 0.23415281585893666, 1.2996965851136588], 
+	"marker_pose": {"position": [7.195, 0.363, 1.2296], "quaternion": [-0.5, 0.5, 0.5, -0.5]}, 
+	"score_bands": [{"radius": 0.1, "level": 3}, {"radius": 0.2, "level": 2}, {"radius": 0.3, "level": 1}], 
+	"attitude": {"quaternion": [-0.6331721864802144, -0.028969700379466015, 0.14546423765807234, 0.759666962747719], 
+	"centering_bands": [{"angle": 10.0, "level": 3}, {"angle": 20.0, "level": 2}, {"angle": 30.0, "level": 1}], 
+	"roll_bands": [{"angle": 10.0, "level": 3}, {"angle": 20.0, "level": 2}, {"angle": 30.0, "level": 1}]}}, 
+	
+	{"checkpoint_id": 12, "position": [0.4798181554481743, -0.11980578164994587, 0.024395877773099386], 
+	"marker_pose": {"position": [0.0, -0.059, -0.1024], "quaternion": [-0.5, 0.5, -0.5, 0.5]}, 
+	"score_bands": [{"radius": 0.1, "level": 3}, {"radius": 0.2, "level": 2}, {"radius": 0.3, "level": 1}], 
+	"attitude": {"quaternion": [0.08879255505405906, 0.9642401228192999, -0.22373900195003021, 0.11089511584735189], 
+	"centering_bands": [{"angle": 10.0, "level": 3}, {"angle": 20.0, "level": 2}, {"angle": 30.0, "level": 1}], 
+	"roll_bands": [{"angle": 10.0, "level": 3}, {"angle": 20.0, "level": 2}, {"angle": 30.0, "level": 1}]}}], "goalpoint_id": 12}
+
+
+[rosout][INFO] 2026-11-01 06:43:59,767: moving to checkpoint_id=1: x=1.363 y=-0.517 z=0.590 qx=0.6586 qy=-0.6031 qz=-0.2209 qw=0.3921
+[rosout][INFO] 2026-11-01 06:45:33,978: move command 
+
+result: 
+	stamp: 
+		secs: 43
+ 		nsecs: 959000000
+	type: 0
+	
+[rosout][INFO] 2026-11-01 06:45:33,980: notify checkpoint_id=1 passed
+[rosout][INFO] 2026-11-01 06:45:33,989: checkpoint_passed result: success: True
+message: "accepted"
+[rosout][INFO] 2026-11-01 06:45:34,013: mission_finished result: success=True message=accepted
+[rosout][INFO] 2026-11-01 06:45:36,515: finish processing
+shutdown request: user request
+[krpc_user-2] process has finished cleanly

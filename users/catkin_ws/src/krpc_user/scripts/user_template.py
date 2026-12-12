@@ -10,6 +10,14 @@ from krpc_ib2_msgs.srv import MissionStart, MissionFinished, CheckPoints
 from krpc_ib2_msgs.msg import CheckpointPassedAction, CheckpointPassedGoal
 from ib2_msgs.msg import CtlCommandAction, CtlCommandGoal, CtlCommandResult, CtlStatusType
 
+#### USER-EDIT AREA ####
+
+import threading
+
+#### -------------- ####
+
+
+
 # Optional IF examples. Uncomment only what your program uses.
 # from std_msgs.msg import Time
 # from platform_msgs.msg import UserNodeStatus
@@ -20,13 +28,6 @@ from ib2_msgs.msg import CtlCommandAction, CtlCommandGoal, CtlCommandResult, Ctl
 class UserTemplate:
 
     def __init__(self):
-
-        self.default_target = {
-            'checkpoint_id': 1,
-            'position': [0.0, 0.0, 0.0],
-            'quaternion': [0.0, 0.0, 0.0, 1.0],
-        }
-
 
         rospy.init_node('krpc_user')
 
@@ -45,6 +46,26 @@ class UserTemplate:
         # Optional subscriber examples.
         # /sensor_fusion/navigation provides the current Int-Ball2 pose, velocity and acceleration.
         # self.__subscriber_nav = rospy.Subscriber('/sensor_fusion/navigation', Navigation, self.__callback_nav)
+        
+        ########################################### USER-EDIT-AREA
+
+        self.__subscriber_nav = rospy.Subscriber('/sensor_fusion/navigation', Navigation, self.__callback_navigation)
+        self.default_target = {
+            'checkpoint_id': 1,
+            'position': [0.0, 0.0, 0.0],
+            'quaternion': [0.0, 0.0, 0.0, 1.0],
+        }
+
+        self.navigation_state = {
+            'position': [0.0, 0.0, 0.0],
+            'quaternion': [0.0, 0.0, 0.0, 1.0]
+        };
+
+        self.navigation_lock = threading.Lock()
+        self.navigation_ready = threading.Event()
+
+        ###########################################
+
         # /camera_main/image_raw provides the main camera image.
         # self.__subscriber_camera = rospy.Subscriber('/camera_main/image_raw', Image, self.__callback_camera_image)
 
@@ -89,64 +110,120 @@ class UserTemplate:
                 return int(checkpoint[key])
         return None
 
-    def __resolve_checkpoint_target(self, checkpoints):
+    def __callback_navigation(self, data):
+        position = data.pose.pose.position
+        orientation = data.pose.pose.orientation
+
+        with self.navigation_lock:
+            self.navigation_state['position'] = [position.x, position.y, position.z]
+            self.navigation_state['quaternion'] = [orientation.x, orientation.y, orientation.z, orientation.w]
+
+            current_position = self.navigation_state['position'][:]
+            current_quaternion = self.navigation_state['quaternion'][:]
+
+        rospy.loginfo('[POSITION] current pose: x=%.3f y=%.3f z=%.3f qx=%.4f qy=%.4f qz=%.4f qw=%.4f',
+            *current_position,
+            *current_quaternion
+        )
+
+        self.navigation_ready.set()
+
+    def __chose_next_target(self, checkpoints):
 
         if not checkpoints:
             rospy.logwarn('No checkpoints found in payload')
-            return self.default_target
+            return None
 
+        with self.navigation_lock:
+
+            pos = self.navigation_state['position'][:]
+            ori = self.navigation_state['quaternion'][:]
+            if pos == None or ori == None:
+                return None
+
+        dist = []
+        for checkpoint in checkpoints:
+            
+            c_pos = checkpoint['position']
+            c_ori = checkpoint['quaternion']
+
+            x_dif = (pos[0] - c_pos[0]) ** 2
+            y_dif = (pos[1] - c_pos[1]) ** 2
+            z_dif = (pos[2] - c_pos[2]) ** 2
+
+            dist.append(
+                x_dif + y_dif + z_dif
+            ) #awesome sauce na math
+
+        return checkpoints.pop(
+            nearest := min(range(len(dist)), key=dist.__getitem__)
+        )
+
+    def __resolve_all_targets(self):
+
+        valid_checkpoints = []
         
-
-        return {
-            'checkpoint_id': self.__get_checkpoint_id(checkpoint),
-            'position': [float(position[0]), float(position[1]), float(position[2])],
-            'quaternion': [float(quaternion[0]), float(quaternion[1]), float(quaternion[2]), float(quaternion[3])],
-        }
-
-    def __resolve_first_checkpoint_target(self):
-
         rospy.wait_for_service('/mission/get_checkpoints')
         res = self.__checkpoints()
         rospy.loginfo('get_checkpoints result: success=%s message=%s', res.success, res.message)
+        
         if not res.success:
-            return self.default_target, [self.default_target]
+            return valid_checkpoints
 
+        # this is the payload -> json.loads(res.message)
         try:
-            # this is the payload -> json.loads(res.message)
-            checkpoints = json.loads(res.message).get('checkpoints', payload.get('Checkpoints', []))
 
-            valid_checkpoints = []
-            for i, checkpoint in enumerate(checkpoints):
+            payload = json.loads(res.message)
+            checkpoints = payload.get('checkpoints', payload.get('Checkpoints', []))
+
+        except Exception as e:
+            rospy.logerr("[B#$LS%@T DATA] Failed to parse checkpoints... %s, %s", e, res.message)
+            return valid_checkpoints
+        
+        for checkpoint in checkpoints:
+
+            try:
                 if (
                     not isinstance(checkpoint, dict)
-                    or self.__get_checkpoint_id(cp) is None
+                    or self.__get_checkpoint_id(checkpoint) is None
                     or not isinstance(checkpoint.get('position'), list)
                     or not len(checkpoint['position']) >= 3
                 ):
+                    rospy.logwarn("[B#$LS%@T DATA] There is sum bs in the data??? check this out ya'll .  %s  .", checkpoint)
                     continue
                 
-                valid_checkpoints.append(checkpoint)
+                position = checkpoint.get('position')
+                quaternion = self.default_target['quaternion']
+                attitude = checkpoint.get('attitude')
+                if isinstance(attitude, dict):
+                    attitude_quaternion = attitude.get('quaternion')
+                    if isinstance(attitude_quaternion, list) and len(attitude_quaternion) >= 4:
+                        quaternion = attitude_quaternion
+
+                valid_checkpoints.append({
+                    "checkpoint_id" : self.__get_checkpoint_id(checkpoint),
+
+                    "position" : [
+                        float(position[0]), 
+                        float(position[1]), 
+                        float(position[2])
+                    ],
+
+                    "quaternion" : [
+                        float(quaternion[0]), 
+                        float(quaternion[1]), 
+                        float(quaternion[2]), 
+                        float(quaternion[3])
+                    ],
+                })
                 
+            except Exception as e:
+                rospy.logwarn('[B#$LS%@T DATA] Failed to parse %s, payload: %s', e, checkpoint)
+                
+        if not valid_checkpoints:
+            rospy.logwarn('[B#$LS%@T DATA] No checkpoints with valid positions')
 
-            quaternion = self.default_target['quaternion']
-            attitude = checkpoint.get('attitude')
-            if isinstance(attitude, dict):
-                attitude_quaternion = attitude.get('quaternion')
-                if isinstance(attitude_quaternion, list) and len(attitude_quaternion) >= 4:
-                    quaternion = attitude_quaternion
-
-             if not valid_checkpoints:
-                rospy.logwarn('No checkpoints with valid positions')
-                return self.default_target
-
-            checkpoint = __resolve_checkpoint_target(checkpoints)
-
-            return checkpoint, checkpoints
-            
-        except Exception as e:
-            rospy.logwarn('Failed to parse checkpoints payload: %s', e)
-
-        return self.default_target, [self.default_target]
+        return valid_checkpoints
 
     def __move_to_checkpoint(self, checkpoint_target):
         position = checkpoint_target['position']
@@ -191,11 +268,27 @@ class UserTemplate:
 
             # USER EDIT AREA: define route planning and game-specific flow here.
             # ***********************************************
-            checkpoint_target = self.__resolve_first_checkpoint_target()
-            if not self.__move_to_checkpoint(checkpoint_target):
-                return
-            if not self.__notify_checkpoint_passed(checkpoint_target['checkpoint_id']):
-                return
+
+            def run_mission():
+
+                if not self.navigation_ready.wait(timeout=10.0):
+                    rospy.logerr('[B#$LS%@T DATA] Failed to receive navigation data within 10 seconds.')
+                    return
+                    
+                checkpoints = self.__resolve_all_targets()
+                checkpoint_target = self.__chose_next_target(checkpoints)
+
+                while checkpoint_target is not None:
+
+                    if not self.__move_to_checkpoint(checkpoint_target):
+                        return
+
+                    if not self.__notify_checkpoint_passed(checkpoint_target['checkpoint_id']):
+                        return
+
+                    checkpoint_target = self.__chose_next_target(checkpoints)
+            
+            run_mission()
             # ***********************************************
 
             if not rospy.is_shutdown():
