@@ -121,10 +121,10 @@ class UserTemplate:
             current_position = self.navigation_state['position'][:]
             current_quaternion = self.navigation_state['quaternion'][:]
 
-        rospy.loginfo('[POSITION] current pose: x=%.3f y=%.3f z=%.3f qx=%.4f qy=%.4f qz=%.4f qw=%.4f',
+        """rospy.loginfo('[POSITION] current pose: x=%.3f y=%.3f z=%.3f qx=%.4f qy=%.4f qz=%.4f qw=%.4f',
             *current_position,
             *current_quaternion
-        )
+        )"""
 
         self.navigation_ready.set()
 
@@ -134,12 +134,9 @@ class UserTemplate:
             rospy.logwarn('No checkpoints found in payload')
             return None
 
-        with self.navigation_lock:
-
-            pos = self.navigation_state['position'][:]
-            ori = self.navigation_state['quaternion'][:]
-            if pos == None or ori == None:
-                return None
+        pos, ori = self.__retrieve_state()
+        if pos == None or ori == None:
+            return None
 
         dist = []
         for checkpoint in checkpoints:
@@ -225,42 +222,143 @@ class UserTemplate:
 
         return valid_checkpoints
 
-    def __move_to_checkpoint(self, checkpoint_target):
-        position = checkpoint_target['position']
-        quaternion = checkpoint_target['quaternion']
-        rospy.loginfo(
-            'moving to checkpoint_id=%d: x=%.3f y=%.3f z=%.3f qx=%.4f qy=%.4f qz=%.4f qw=%.4f',
-            checkpoint_target['checkpoint_id'],
-            position[0], position[1], position[2],
-            quaternion[0], quaternion[1], quaternion[2], quaternion[3]
-        )
+    def __retrieve_state() -> tuple[float, ...], tuple[float, ...]:
+        
+        with self.navigation_lock:
+            position = self.navigation_state['position'][:]
+            orientation = self.navigation_state['orientation'][:]
 
+        return position, orientation
+
+    def stamp_position(position : tuple[float, ...], orientation : tuple[float, ...]) -> PoseStamped:
+        
         target = PoseStamped()
-        target.pose.position.x = position[0]
-        target.pose.position.y = position[1]
-        target.pose.position.z = position[2]
-        target.pose.orientation.x = quaternion[0]
-        target.pose.orientation.y = quaternion[1]
-        target.pose.orientation.z = quaternion[2]
-        target.pose.orientation.w = quaternion[3]
+
+        target.pose.position.x = pos[0]
+        target.pose.position.y = pos[1]
+        target.pose.position.z = pos[2]
+
+        target.pose.orientation.x = ori[0]
+        target.pose.orientation.y = ori[1]
+        target.pose.orientation.z = ori[2]
+        target.pose.orientation.w = ori[3]
+
+        return target
+
+    def __move_to_checkpoint(self, position : tuple[float, ...], orientation : tuple[float, ...]) -> bool:
+
+        target = self.__stamp_position(position, orientation)
 
         command_type = CtlStatusType(type=CtlStatusType.MOVE_TO_ABSOLUTE_TARGET)
         goal = CtlCommandGoal(target=target, type=command_type)
-        self.__action_active = True
-        try:
+
+        try: 
             self.__command.send_goal(goal)
             while not rospy.is_shutdown():
-                if self.__command.wait_for_result(rospy.Duration(0.2)):
+                if self.__command.wait_for_result(rospy.Duration(0.1)):
                     result = self.__command.get_result()
                     rospy.loginfo('move command result: %s', result)
                     return result.type == CtlCommandResult.TERMINATE_SUCCESS
+
             if rospy.is_shutdown():
                 self.__command.cancel_goal()
                 rospy.logwarn('move command cancelled by node shutdown')
+
             return False
         finally:
             self.__action_active = False
 
+    def __larp_to_checkpoint(self, checkpoint_target, detail=50):
+
+        def normalize_quaternion(q : tuple[float, ...]) -> tuple[float, ...]:
+            _absolute = math.sqrt(
+                q[0] ** 2 + 
+                q[1] ** 2 + 
+                q[2] ** 2 + 
+                q[3] ** 2
+            )
+
+            if _absolute == 0:
+                rospy.logerr("QUATERNION IS B#$LS%@T")
+                return None
+
+            return (
+                q[0] / _absolute,
+                q[1] / _absolute,
+                q[2] / _absolute,
+                q[3] / _absolute,
+            )
+
+        def lerp(p0 : tuple[float, ...], p1 : tuple[float, ...], t : float) -> tuple[float, ...]:
+            
+            return (
+                p0[0] + t * (p1[0] - p0[0]),
+                p0[1] + t * (p1[1] - p0[1]),
+                p0[2] + t * (p1[2] - p0[2])
+            )
+
+        def slerp(q0 : tuple[float, ...], q1 : tuple[float, ...], t : float) -> tuple[float, ...]:
+            
+            """
+                MAKE TO IMPLEMENT EDGE CASES FOR IF OMEGA IS NEAR 0 BECAUSE YOU CAN'T DIVIDE BY 0
+            """
+
+            q0 = normalize_quaternion(q0)
+            q1 = normalize_quaternion(q1)
+            if q0 is None or q1 is None:
+                rospy.logerr("quaternion normalization failed... ")
+                raise Exception("Quaternion normalization failed...")
+
+            omega = math.acos(max(-1, min(1, 
+                q0[0] * q1[0] +
+                q0[1] * q1[1] +
+                q0[2] * q1[2] +
+                q0[3] * q1[3]
+            )))
+
+            a = math.sin((1 - t) * omega) / math.sin(omega)
+            b = math.sin(t * omega) / math.sin(omega)
+
+            return (
+                q0[0] * a + q1[0] * b,
+                q0[1] * a + q1[1] * b,
+                q0[2] * a + q1[2] * b,
+                q0[3] * a + q1[3] * b,
+            )
+
+        chk_pos, chk_ori = checkpoint_target['position'], checkpoint_target['quaternion']
+        rospy.loginfo(
+            'moving to checkpoint_id=%d: x=%.3f y=%.3f z=%.3f qx=%.4f qy=%.4f qz=%.4f qw=%.4f',
+            checkpoint_target['checkpoint_id'],
+            *chk_pos,
+            *chk_ori,
+        )
+
+        try:
+            ini_pos, ini_ori = self.__retrieve_state()
+            if ini_pos is None or ini_ori is None:
+                rospy.logwarn("Position and Quaternion are unavailable, using back-up")
+                raise Exception("POSITION AND QUATERNION UNAVAILABLE...")
+
+            for x in range(detail):
+                
+                t = max(0, min(1, (x + 1) / detail))
+                if self.__move_to_checkpoint(
+                    lerp(ini_pos, chk_pos, t),
+                    slerp(ini_ori, chk_ori, t)
+                ):
+                    rospy.loginfo("movement success!!!")
+                else:
+                    rospy.logwarn("movement failed...")
+                    raise Exception("I hate my life.")
+
+        except Exception as e:
+            
+            rospy.logwarn("falling back to default move behavior: %s", e)
+            if not self.__move_to_checkpoint(chk_pos, chk_ori):
+                rospy.logerr("something is seriously wrong, terminating mission...")
+                #then code and shi to terminate i'll handle this later
+        
     def __run_user_flow(self, msg):
         try:
             if not self.__notify_mission_start():
