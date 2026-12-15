@@ -22,7 +22,7 @@ import threading
 # from std_msgs.msg import Time
 # from platform_msgs.msg import UserNodeStatus
 # from sensor_msgs.msg import Image
-# from ib2_msgs.msg import Navigation
+from ib2_msgs.msg import Navigation
 
 
 class UserTemplate:
@@ -57,8 +57,8 @@ class UserTemplate:
         }
 
         self.navigation_state = {
-            'position': [0.0, 0.0, 0.0],
-            'quaternion': [0.0, 0.0, 0.0, 1.0]
+            'position': None,
+            'quaternion': None,
         };
 
         self.navigation_lock = threading.Lock()
@@ -156,7 +156,7 @@ class UserTemplate:
             ) #awesome sauce na math
 
         return checkpoints.pop(
-            nearest := min(range(len(dist)), key=dist.__getitem__)
+            min(range(len(dist)), key=dist.__getitem__)
         )
 
     def __resolve_all_targets(self): #New function replacing the old one where it just takes everything
