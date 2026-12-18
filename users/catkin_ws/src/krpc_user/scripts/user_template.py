@@ -12,18 +12,17 @@ from ib2_msgs.msg import CtlCommandAction, CtlCommandGoal, CtlCommandResult, Ctl
 
 #### USER-EDIT AREA ####
 
+#from typing import Tuple, List, Dict, cast
 import threading
+import math
 
 #### -------------- ####
-
-
 
 # Optional IF examples. Uncomment only what your program uses.
 # from std_msgs.msg import Time
 # from platform_msgs.msg import UserNodeStatus
 # from sensor_msgs.msg import Image
 from ib2_msgs.msg import Navigation
-
 
 class UserTemplate:
 
@@ -48,6 +47,8 @@ class UserTemplate:
         # self.__subscriber_nav = rospy.Subscriber('/sensor_fusion/navigation', Navigation, self.__callback_nav)
         
         ########################################### USER-EDIT-AREA
+
+        self.__wrench_command = actionlib.SimpleActionClient('/ctl/wrench', CtlCommandAction) #?
 
         self.__subscriber_nav = rospy.Subscriber('/sensor_fusion/navigation', Navigation, self.__callback_navigation)
         self.default_target = {
@@ -156,9 +157,9 @@ class UserTemplate:
             min(range(len(dist)), key=dist.__getitem__)
         )
 
-    def __resolve_all_targets(self): #New function replacing the old one where it just takes everything
+    def __resolve_all_targets(self) -> List[PoseStamped]: #New function replacing the old one where it just takes everything
 
-        valid_checkpoints = []
+        valid_checkpoints : List[PoseStamped] = []
         
         rospy.wait_for_service('/mission/get_checkpoints')
         res = self.__checkpoints()
@@ -189,8 +190,9 @@ class UserTemplate:
                     rospy.logwarn("[B#$LS%@T DATA] There is sum bs in the data??? check this out ya'll .  %s  .", checkpoint)
                     continue
                 
-                position = checkpoint.get('position')
-                quaternion = self.default_target['quaternion']
+                position : List[float] = checkpoint.get('position')
+                quaternion : List[float] = self.default_target['quaternion']
+
                 attitude = checkpoint.get('attitude')
                 if isinstance(attitude, dict):
                     attitude_quaternion = attitude.get('quaternion')
@@ -222,7 +224,7 @@ class UserTemplate:
 
         return valid_checkpoints
 
-    def __retrieve_state() -> tuple[float, ...], tuple[float, ...]:
+    def __retrieve_state(self) -> Tuple[Tuple[float, ...], Tuple[float, ...]]:
         
         with self.navigation_lock:
             position = self.navigation_state['position'][:]
@@ -230,18 +232,18 @@ class UserTemplate:
 
         return position, orientation
 
-    def stamp_position(position : tuple[float, ...], orientation : tuple[float, ...]) -> PoseStamped:
+    def __stamp_position(self, position : tuple[float, ...], orientation : tuple[float, ...]) -> PoseStamped:
         
         target = PoseStamped()
 
-        target.pose.position.x = pos[0]
-        target.pose.position.y = pos[1]
-        target.pose.position.z = pos[2]
+        target.pose.position.x = position[0]
+        target.pose.position.y = position[1]
+        target.pose.position.z = position[2]
 
-        target.pose.orientation.x = ori[0]
-        target.pose.orientation.y = ori[1]
-        target.pose.orientation.z = ori[2]
-        target.pose.orientation.w = ori[3]
+        target.pose.orientation.x = orientation[0]
+        target.pose.orientation.y = orientation[1]
+        target.pose.orientation.z = orientation[2]
+        target.pose.orientation.w = orientation[3]
 
         return target
 
@@ -268,7 +270,7 @@ class UserTemplate:
         finally:
             self.__action_active = False
 
-    def __larp_to_checkpoint(self, checkpoint_target, detail=50):
+    def __larp_to_checkpoint(self, checkpoint_target : PoseStamped, detail=50) -> bool:
 
         def normalize_quaternion(q : tuple[float, ...]) -> tuple[float, ...]:
             _absolute = math.sqrt(
@@ -278,9 +280,7 @@ class UserTemplate:
                 q[3] ** 2
             )
 
-            if _absolute == 0:
-                rospy.logerr("QUATERNION IS B#$LS%@T")
-                return None
+            assert _absolute != 0, "QUATERNION IS B#$LS%@T: " + str(q)
 
             return (
                 q[0] / _absolute,
@@ -305,9 +305,6 @@ class UserTemplate:
 
             q0 = normalize_quaternion(q0)
             q1 = normalize_quaternion(q1)
-            if q0 is None or q1 is None:
-                rospy.logerr("quaternion normalization failed... ")
-                raise Exception("Quaternion normalization failed...")
 
             omega = math.acos(max(-1, min(1, 
                 q0[0] * q1[0] +
@@ -336,28 +333,27 @@ class UserTemplate:
 
         try:
             ini_pos, ini_ori = self.__retrieve_state()
-            if ini_pos is None or ini_ori is None:
-                rospy.logwarn("Position and Quaternion are unavailable, using back-up")
-                raise Exception("POSITION AND QUATERNION UNAVAILABLE...")
+            assert ini_pos != None and ini_ori != None, "navigation_state is unavailable..."
 
             for x in range(detail):
                 
                 t = max(0, min(1, (x + 1) / detail))
-                if self.__move_to_checkpoint(
+                if not self.__move_to_checkpoint(
                     lerp(ini_pos, chk_pos, t),
                     slerp(ini_ori, chk_ori, t)
                 ):
-                    rospy.loginfo("movement success!!!")
-                else:
-                    rospy.logwarn("movement failed...")
-                    raise Exception("I hate my life.")
+                    raise RuntimeError("movement failed for unknown reason...")
+                
 
-        except Exception as e:
+        except (AssertionError, RuntimeError) as e:
             
             rospy.logwarn("falling back to default move behavior: %s", e)
             if not self.__move_to_checkpoint(chk_pos, chk_ori):
                 rospy.logerr("something is seriously wrong, terminating mission...")
-                #then code and shi to terminate i'll handle this later
+                return False
+
+        return True
+        
         
     def __run_user_flow(self, msg):
         try:
@@ -378,7 +374,7 @@ class UserTemplate:
 
                 while checkpoint_target is not None:
 
-                    if not self.__move_to_checkpoint(checkpoint_target):
+                    if not self.__larp_to_checkpoint(checkpoint_target):
                         return
 
                     if not self.__notify_checkpoint_passed(checkpoint_target['checkpoint_id']):
@@ -391,6 +387,7 @@ class UserTemplate:
 
             if not rospy.is_shutdown():
                 self.__notify_mission_finished()
+
         except Exception as exc:
             rospy.logerr('user flow failed: %s', exc)
 
