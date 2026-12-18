@@ -12,7 +12,7 @@ from ib2_msgs.msg import CtlCommandAction, CtlCommandGoal, CtlCommandResult, Ctl
 
 #### USER-EDIT AREA ####
 
-#from typing import Tuple, List, Dict, cast
+from typing import Tuple, List, Dict, Any, Optional, cast
 import threading
 import math
 
@@ -157,9 +157,9 @@ class UserTemplate:
             min(range(len(dist)), key=dist.__getitem__)
         )
 
-    def __resolve_all_targets(self) -> List[PoseStamped]: #New function replacing the old one where it just takes everything
+    def __resolve_all_targets(self) -> List[Dict[str, Any]]: #New function replacing the old one where it just takes everything
 
-        valid_checkpoints : List[PoseStamped] = []
+        valid_checkpoints : List[Dict[str, Any]] = []
         
         rospy.wait_for_service('/mission/get_checkpoints')
         res = self.__checkpoints()
@@ -190,7 +190,7 @@ class UserTemplate:
                     rospy.logwarn("[B#$LS%@T DATA] There is sum bs in the data??? check this out ya'll .  %s  .", checkpoint)
                     continue
                 
-                position : List[float] = checkpoint.get('position')
+                position = cast(List[float], checkpoint.get('position'))
                 quaternion : List[float] = self.default_target['quaternion']
 
                 attitude = checkpoint.get('attitude')
@@ -224,15 +224,21 @@ class UserTemplate:
 
         return valid_checkpoints
 
-    def __retrieve_state(self) -> Tuple[Tuple[float, ...], Tuple[float, ...]]:
+    def __retrieve_state(self) -> Tuple[
+                                    Optional[Tuple[float, ...]],
+                                    Optional[Tuple[float, ...]]
+                                ]:
         
         with self.navigation_lock:
-            position = self.navigation_state['position'][:]
-            orientation = self.navigation_state['orientation'][:]
+            position = self.navigation_state['position']
+            orientation = self.navigation_state['quaternion']
 
-        return position, orientation
+            if position is None or orientation is None:
+                return None, None
 
-    def __stamp_position(self, position : tuple[float, ...], orientation : tuple[float, ...]) -> PoseStamped:
+            return position[:], orientation[:]
+
+    def __stamp_position(self, position : Tuple[float, ...], orientation : Tuple[float, ...]) -> PoseStamped:
         
         target = PoseStamped()
 
@@ -247,7 +253,7 @@ class UserTemplate:
 
         return target
 
-    def __move_to_checkpoint(self, position : tuple[float, ...], orientation : tuple[float, ...]) -> bool:
+    def __move_to_checkpoint(self, position : Tuple[float, ...], orientation : Tuple[float, ...]) -> bool:
 
         target = self.__stamp_position(position, orientation)
 
@@ -255,11 +261,14 @@ class UserTemplate:
         goal = CtlCommandGoal(target=target, type=command_type)
 
         try: 
+            self.__action_active = True
             self.__command.send_goal(goal)
-            while not rospy.is_shutdown():
+            limit : int = 1
+            while not rospy.is_shutdown() and limit < 99999:
+                limit += 1
                 if self.__command.wait_for_result(rospy.Duration(0.1)):
                     result = self.__command.get_result()
-                    rospy.loginfo('move command result: %s', result)
+                    #rospy.loginfo('move command result: %s', result)
                     return result.type == CtlCommandResult.TERMINATE_SUCCESS
 
             if rospy.is_shutdown():
@@ -267,12 +276,13 @@ class UserTemplate:
                 rospy.logwarn('move command cancelled by node shutdown')
 
             return False
+
         finally:
             self.__action_active = False
 
-    def __larp_to_checkpoint(self, checkpoint_target : PoseStamped, detail=50) -> bool:
+    def __larp_to_checkpoint(self, checkpoint_target : Dict[str, Any], detail : int = 5) -> bool:
 
-        def normalize_quaternion(q : tuple[float, ...]) -> tuple[float, ...]:
+        def normalize_quaternion(q : Tuple[float, ...]) -> Tuple[float, ...]:
             _absolute = math.sqrt(
                 q[0] ** 2 + 
                 q[1] ** 2 + 
@@ -289,7 +299,7 @@ class UserTemplate:
                 q[3] / _absolute,
             )
 
-        def lerp(p0 : tuple[float, ...], p1 : tuple[float, ...], t : float) -> tuple[float, ...]:
+        def lerp(p0 : Tuple[float, ...], p1 : Tuple[float, ...], t : float) -> Tuple[float, ...]:
             
             return (
                 p0[0] + t * (p1[0] - p0[0]),
@@ -297,7 +307,7 @@ class UserTemplate:
                 p0[2] + t * (p1[2] - p0[2])
             )
 
-        def slerp(q0 : tuple[float, ...], q1 : tuple[float, ...], t : float) -> tuple[float, ...]:
+        def slerp(q0 : Tuple[float, ...], q1 : Tuple[float, ...], t : float) -> Tuple[float, ...]:
             
             """
                 MAKE TO IMPLEMENT EDGE CASES FOR IF OMEGA IS NEAR 0 BECAUSE YOU CAN'T DIVIDE BY 0
@@ -344,8 +354,10 @@ class UserTemplate:
                 ):
                     raise RuntimeError("movement failed for unknown reason...")
                 
+                rospy.loginfo('move command result: success %d out of %d', t, detail)
+                
 
-        except (AssertionError, RuntimeError) as e:
+        except (AssertionError, RuntimeError, ZeroDivisionError) as e:
             
             rospy.logwarn("falling back to default move behavior: %s", e)
             if not self.__move_to_checkpoint(chk_pos, chk_ori):
@@ -367,7 +379,7 @@ class UserTemplate:
 
                 if not self.navigation_ready.wait(timeout=10.0):
                     rospy.logerr('[B#$LS%@T DATA] Failed to receive navigation data within 10 seconds.')
-                    return
+                    return False
                     
                 checkpoints = self.__resolve_all_targets()
                 checkpoint_target = self.__chose_next_target(checkpoints)
@@ -375,17 +387,18 @@ class UserTemplate:
                 while checkpoint_target is not None:
 
                     if not self.__larp_to_checkpoint(checkpoint_target):
-                        return
+                        return False
 
                     if not self.__notify_checkpoint_passed(checkpoint_target['checkpoint_id']):
-                        return
+                        return False
 
                     checkpoint_target = self.__chose_next_target(checkpoints)
             
-            run_mission()
+                return True
+
             # ***********************************************
 
-            if not rospy.is_shutdown():
+            if run_mission() and not rospy.is_shutdown():
                 self.__notify_mission_finished()
 
         except Exception as exc:
